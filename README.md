@@ -7,19 +7,20 @@
 
 ## Modelo de amenaza
 
-Antes de avanzar a lo técnico debemos fijar qué cubre y qué no este proyecto, para ello usaremos un modelo de amenaza, este modelo de amenaza será un panorama de lo que este proyecto protege, ¿por qué?, y bajo qué circunstancias.
+Antes de avanzar a lo técnico debemos fijar **qué cubre y qué no** este proyecto; para ello usaremos un ==modelo de amenaza==. Este modelo de amenaza será un panorama de lo que este proyecto protege, *¿por qué?*, y bajo qué circunstancias.
 
-Existen 4 preguntas fundamentales que todo buen modelo de amenazas debe responder.
+Existen **4 preguntas fundamentales** que todo buen modelo de amenazas debe responder.
 
 ### What are we working on? *(¿En qué estamos trabajando?)*
 
-Esta documentación se centra en cómo blindar un portátil frente a robos, intentos de acceso físico sin permiso, acceso intrusivo a datos de la partición principal con el equipo apagado, análisis forense del SSD. El sistema es un portátil con dos particiones:
+Esta documentación se centra en cómo **blindar un portátil** frente a robos, intentos de acceso físico sin permiso, acceso intrusivo a datos de la partición principal con el equipo apagado y análisis forense del `SSD`. El sistema es un portátil con **dos particiones**:
 
-1. Principal con LUKS2 + cabecera USB (con una USB de respaldo) + TRIM apagado.
-2. Señuelo público, contiene dos usuarios: A. Admin con permisos y con contraseña de 32 bytes. B. Usuario invitado sin contraseña, sin permisos. TRIM encendido para el recolector de basura.
+1. **Principal:** con `LUKS2` + **cabecera `USB`** *(con una `USB` de respaldo)* + **`TRIM` apagado**.
+2. **Señuelo público:** contiene dos usuarios: **A.** *Admin* con permisos y con contraseña de `32 bytes`. **B.** *Usuario invitado* sin contraseña, sin permisos. **`TRIM` encendido** para el recolector de basura.
 
-Con el equipo apagado su sistema principal queda protegido; con el equipo encendido sin la cabecera, el equipo entrará en el sistema operativo señuelo (Windows 11 en este caso) y su sistema principal queda protegido. Una vez dentro de su sistema principal, el modo suspendido o activo queda a responsabilidad del usuario; el cifrado del disco y esta documentación no cubren estos aspectos por ahora.
-Queda fuera del alcance la coacción física (que alguien lo obligue a dar su clave y su USB), el borrado del disco (para más información, ve a la sección 11 de esta documentación) y el malware/rootkit con el sistema desbloqueado.
+Con el **equipo apagado** su sistema principal queda protegido; con el **equipo encendido sin la cabecera**, el equipo entrará en el sistema operativo señuelo (`Windows 11` en este caso) y su sistema principal queda protegido. Una vez dentro de su sistema principal, el modo suspendido o activo queda a responsabilidad del usuario; el cifrado del disco y esta documentación no cubren estos aspectos por ahora.
+
+Queda **fuera del alcance** la ==coacción física== *(que alguien lo obligue a dar su clave y su `USB`)*, el ==borrado del disco== *(para más información, ve a la sección 11 de esta documentación)* y el ==malware/rootkit con el sistema desbloqueado==.
 
 ```mermaid
 flowchart TD
@@ -49,45 +50,45 @@ flowchart TD
     INV --> CAP["capturas de pantalla automatizadas"]
 ```
 
-Se asume equipo apagado (no suspendido).
+==Se asume equipo apagado (no suspendido).==
 
 > [!NOTE] Nota 1 — remoto
-> Fuera de alcance v1.0: con el SO encendido y desbloqueado los datos están descifrados y accesibles para quien ejecute código o robe sesión. Queda como responsabilidad del usuario (firewall, servicios mínimos, actualizaciones) y línea futura posible (sandboxing/VM desechable).
+> **Fuera de alcance `v1.0`:** con el SO encendido y desbloqueado los datos están descifrados y accesibles para quien ejecute código o robe sesión. Queda como responsabilidad del usuario *(firewall, servicios mínimos, actualizaciones)* y línea futura posible *(`sandboxing`/VM desechable)*.
 
 <!-- -->
 
 > [!NOTE] Nota 2 — señuelo
-> Queda en el usuario final la decisión de agregar o no documentos señuelo, fotos falsas, para confundir al atacante, sin embargo se debe tener en cuenta el espacio para que el recolector de basura tenga sus bloques limpios y no sature el disco, dado que usa solo el espacio de la partición 2.
+> Queda en el usuario final la decisión de agregar o no documentos señuelo o fotos falsas para confundir al atacante; sin embargo, se debe tener en cuenta el espacio para que el **recolector de basura** tenga sus bloques limpios y no sature el disco, dado que usa solo el espacio de la **partición 2**.
 
 ### What can go wrong? *(¿Qué puede salir mal?)*
 
-1. El atacante puede implantar malware en la parte no cifrada (señuelo o arranque) que espere hasta que el usuario arranque con el USB e inicie sesión, para capturar la passphrase. Consecuencia: si la obtiene, accede a la partición 1 (confidencialidad).
-2. El atacante podría robar el PC y el USB con la cabecera e intentar un ataque offline contra la passphrase (Argon2id). Consecuencia: si la obtiene, lee los datos de la partición 1.
-3. Con acceso físico se puede formatear el disco (desde el admin del señuelo o arrancando otro medio); desde Windows solo el admin, no el invitado. No compromete los datos (confidencialidad), pero sí deja libre el PC y se pierde el acceso a los datos (disponibilidad).
+1. El atacante puede implantar *malware* en la parte no cifrada *(señuelo o arranque)* que espere hasta que el usuario arranque con el `USB` e inicie sesión, para capturar la *passphrase*. **Consecuencia:** si la obtiene, accede a la partición 1 *(==confidencialidad==)*.
+2. El atacante podría robar el PC y el `USB` con la cabecera e intentar un **ataque *offline*** contra la *passphrase* (`Argon2id`). **Consecuencia:** si la obtiene, lee los datos de la partición 1.
+3. Con acceso físico se puede **formatear el disco** *(desde el admin del señuelo o arrancando otro medio)*; desde Windows solo el admin, no el invitado. No compromete los datos *(confidencialidad)*, pero sí deja libre el PC y se pierde el acceso a los datos *(==disponibilidad==)*.
 4. La contraseña de una cuenta local de Windows se puede saltar (*bypass*) si se logra arrancar desde otro medio, obteniendo acceso al admin del señuelo y desde allí hacer cambios en el señuelo o habilitar el punto 1.
-5. El hecho de que esté cifrado no garantiza que el atacante no pueda modificar o alterar el cifrado: XTS no autentica, así que modificar bloques produce corrupción parcial o total (o reemplazarlos por copias viejas) sin aviso criptográfico. Consecuencia: integridad/disponibilidad.
-6. Pérdida o daño del USB de la cabecera: quedamos sin acceso a la partición 1 (disponibilidad).
+5. El hecho de que esté cifrado no garantiza que el atacante no pueda modificar o alterar el cifrado: **`XTS` no autentica**, así que modificar bloques produce corrupción parcial o total *(o reemplazarlos por copias viejas)* sin aviso criptográfico. **Consecuencia:** ==integridad/disponibilidad==.
+6. Pérdida o daño del `USB` de la cabecera: quedamos sin acceso a la partición 1 *(==disponibilidad==)*.
 
-### What are we going to do about it? (¿Qué vamos a hacer al respecto?)
+### What are we going to do about it? *(¿Qué vamos a hacer al respecto?)*
 
-1. Activamos el secure - boot, despues de la instalacion, para que no se ejecute ninguna cadena de arranque que no este firmado.
-2. La contraseña debe de ser segura  para que aun el usb no sirva de mucho por si solo.
-3. No se pierde el acceso a los datos por el respaldo.(el respaldo restaura archivos, no el disco ni la cabecera)
-4. Como el señuelo está quemado, no gana datos de la partición 1. Se asume el riesgo, queda en decicion del usuario la opcion de blindar medianamente el windows señuelo, pero, debe tener en cuenta que ese espacio se usa para el recolector de basura(garbage colletor).
-5. XTS no autentica; se acepta el riesgo: Btrfs detecta corrupción con checksums y hay respaldos.(Existe una forma de colocarle una huella digital al disco pero todavia no se a  decicido porque es muy exprimental)
-6. Se recomienda tener 2 usb, uno principal y uno de respaldo.
+1. Activamos el **`Secure Boot`**, después de la instalación, para que no se ejecute ninguna cadena de arranque que no esté firmada.
+2. La **contraseña debe de ser segura** para que aun el `USB` no sirva de mucho por sí solo.
+3. No se pierde el acceso a los datos por el **respaldo** *(el respaldo restaura archivos, no el disco ni la cabecera)*.
+4. Como el señuelo está quemado, no gana datos de la partición 1. ==Se asume el riesgo==; queda en decisión del usuario la opción de blindar medianamente el Windows señuelo, pero debe tener en cuenta que ese espacio se usa para el recolector de basura (*Garbage Collector*).
+5. `XTS` no autentica; ==se acepta el riesgo==: `Btrfs` detecta corrupción con *checksums* y hay respaldos *(existe una forma de colocarle una huella digital al disco, pero todavía no se ha decidido porque es muy experimental)*.
+6. Se recomienda tener **2 `USB`**, uno principal y uno de respaldo.
 
 ### Did we do a good enough job? *(¿Hicimos un trabajo suficientemente bueno?)*
 
-Planificado no probado.
+Estado actual: ==**Planificado, no probado.**==
 
-- Arrancar sin el USB → entra al señuelo.
-- Arrancar con USB + passphrase → abre la partición; con passphrase incorrecta → no.
-- El disco no muestra cabecera LUKS (la cabecera está en el USB).
-- Secure Boot activo y la UKI firmada arranca (sbctl status).
-- En Arch, TRIM no está activo (findmnt -o OPTIONS).
-- El clon del USB abre; restic/rclone restaura un archivo.
-- Cuándo se revisa el modelo: si cambia la arquitectura o el alcance.
+- Arrancar **sin el `USB`** → entra al señuelo.
+- Arrancar **con `USB` + *passphrase*** → abre la partición; con *passphrase* incorrecta → no.
+- El disco **no muestra cabecera `LUKS`** *(la cabecera está en el `USB`)*.
+- `Secure Boot` activo y la `UKI` firmada arranca (`sbctl status`).
+- En Arch, `TRIM` no está activo (`findmnt -o OPTIONS`).
+- El clon del `USB` abre; `restic`/`rclone` restaura un archivo.
+- **Cuándo se revisa el modelo:** si cambia la arquitectura o el alcance.
 
 ## Equipo: portátil personal
 
@@ -102,7 +103,7 @@ Ficha de hardware detallada omitida a propósito en la versión pública.
 > [!QUOTE] Hipótesis descartada
 > *"En el plan que vamos a ejecutar es importante primero saber todo lo necesario sobre el disco, en este caso, `"512 GB SSD M.2 PCIe Gen4 NVMe"`, necesitamos analizar el chip del disco para ver qué tan viable es decirle al chip que ignore el tamaño de la partición seleccionada."*  (el controlador solo ve datos crudos LBA y no sabe de particiones; además, no es viable reprogramar el firmware del SSD porque es cerrado y firmado)
 
-El disco es `512 GB SSD M.2 PCIe Gen4 NVMe`. Pero aparte de eso toca investigar qué tipo de celda tiene: **SLC** sería óptimo pero muy raro. Una celda **SLC** es mucho mejor ya que los discos SSD no tienen vida ilimitada; la celda SLC almacena un bit por transistor, lo que alarga la vida útil y la hace más confiable. Por el contrario, la **MLC** almacena hasta dos bits por celda a costa de mayor latencia y de acortar su vida útil: el desgaste viene de los ciclos **P/E** (*program/erase*), que dañan la capa de óxido de túnel y desplazan el voltaje de umbral de la celda. Si es **TLC**, se almacenan 3 bits por celda, con aún más latencia y menos vida útil. También existen las **QLC**, de 4 bits por celda, que aplican un proceso interesante, medio trampa:
+El disco es `512 GB SSD M.2 PCIe Gen4 NVMe`. Pero aparte de eso toca investigar qué tipo de celda tiene: **`SLC`** sería óptimo pero muy raro. Una celda **`SLC`** es mucho mejor ya que los discos SSD no tienen vida ilimitada; la celda `SLC` almacena **un bit por transistor**, lo que alarga la vida útil y la hace más confiable. Por el contrario, la **`MLC`** almacena hasta **dos bits por celda** a costa de mayor latencia y de acortar su vida útil: ==el desgaste viene de los ciclos **`P/E`** (*program/erase*), que dañan la capa de óxido de túnel y desplazan el voltaje de umbral de la celda==. Si es **`TLC`**, se almacenan **3 bits por celda**, con aún más latencia y menos vida útil. También existen las **`QLC`**, de **4 bits por celda**, que aplican un proceso interesante, medio trampa:
 
 > [!QUOTE]
 > "Casi todos los SSD TLC y QLC modernos hacen trampa de forma inteligente: reservan una parte del disco y la operan temporalmente en modo SLC (1 bit por celda) para que las escrituras vuelen, y luego, cuando el PC está tranquilo, reacomodan esos datos en modo TLC/QLC."
@@ -129,9 +130,9 @@ Ahora vamos a lo importante, los chips y cómo se comunica el controlador con el
 
 El **Flash Translation Layer** es súper importante porque cumple dos funciones que en este proyecto son vitales para la seguridad del sistema encriptado; las funciones son: ==mapeo de bloques lógicos== y ==recolección de basura==.[^2]
 
-En la que nos vamos a concentrar es en la primera, **mapeo de bloques lógicos**, esto es básicamente recibir las direcciones del bloque lógico desde el espacio del host a direcciones en espacio en el bloque físico, que es el espacio en la memoria NAND flash físico, y esa tabla se almacena en la memoria RAM para mayor velocidad de acceso, pero igual se hace un tipo "respaldo" en flash por si existiera algún fallo;[^3] ahora, modificando el FTL podríamos controlar todo el mapeo lógico y el físico, pero lastimosamente las empresas controlan todo esto y no dejan que uno modifique el FTL sin el riesgo de dañar el disco con solo un error, por cuestiones de firmware cerrado y firmado; solo se podría en discos Open-Channel/ZNS NVMe (empresariales), no es nuestro caso, así que en realidad para ocultar una partición, que es lo que queremos hacer, necesitaremos escoger un camino diferente dadas las limitaciones.
+En la que nos vamos a concentrar es en la primera, **mapeo de bloques lógicos**: esto es básicamente recibir las direcciones del bloque lógico desde el espacio del *host* a direcciones de espacio en el bloque físico, que es el espacio en la memoria `NAND` flash física, y esa tabla se almacena en la memoria `RAM` para mayor velocidad de acceso, pero igual se hace un tipo *"respaldo"* en flash por si existiera algún fallo;[^3] ahora, modificando el `FTL` podríamos controlar todo el mapeo lógico y el físico, pero lastimosamente las empresas controlan todo esto y no dejan que uno modifique el `FTL` sin el riesgo de dañar el disco con solo un error, por cuestiones de ==firmware cerrado y firmado==; solo se podría en discos `Open-Channel`/`ZNS NVMe` *(empresariales)*, no es nuestro caso, así que en realidad para ocultar una partición, que es lo que queremos hacer, necesitaremos escoger un camino diferente dadas las limitaciones.
 
-Ya abordada la primera función del FTL viene ahora la segunda, **Garbage Collection**, será importante por cómo maneja todo lo que borramos o sobreescribimos. Antes de entrar en detalles es importante mencionar que en un SSD lo que se borra no se borra al instante, solo queda marcado como basura o inválido. Para entender el recolector hay que entender cómo se **mapea** lo lógico a lo físico. En teoría existen tres esquemas:[^2][^4]
+Ya abordada la primera función del `FTL` viene ahora la segunda, **Garbage Collection**, será importante por cómo maneja todo lo que borramos o sobreescribimos. Antes de entrar en detalles es importante mencionar que ==en un SSD lo que se borra no se borra al instante, solo queda marcado como basura o inválido==. Para entender el recolector hay que entender cómo se **mapea** lo lógico a lo físico. En teoría existen tres esquemas:[^2][^4]
 
 - **Page-level-mapping (mapeo por página):** cada página lógica puede vivir en cualquier página física, así que la tabla necesita una entrada por página. Es flexible y soporta escrituras aleatorias sin mover bloques enteros, pero gasta mucha RAM porque la tabla tendría que guardar la posición individual de cada página suelta.
 - **Block-level-mapping (mapeo por bloques):** la tabla mapea bloque lógico → bloque físico conservando el offset dentro del bloque. La tabla es diminuta, pero una actualización obliga a reescribir el bloque entero, lo que castiga las escrituras pequeñas; en la práctica no se usa puro.
@@ -223,7 +224,7 @@ En la práctica, la remanencia de datos nuestros no nos resulta un problema porq
 
 **Las celdas de los discos se jubilan**: cuando una celda física del disco empieza a fallar por desgaste, el **FTL** copia sus archivos en un bloque sano y mete el bloque dañado en una lista negra *(bad blocks table)*; ninguna sobreescritura por software puede tocar jamás un bloque dañado, jubilado.
 
-En este caso no se tiene esa preocupación al inicio porque el disco es nuevo: aunque traiga bloques malos marcados de fábrica, esos nunca se usaron ni tienen nada nuestro adentro. Pero **¿cuándo las celdas comiencen a dañarse con el uso?** Simple, seguimos el mismo principio: ==*"...básicamente no podemos quemar nuestra basura, pero sí la podemos proteger, triturar, cifrar..."*==; los bloques que se encuentren en celdas jubiladas tampoco servirán para nada, porque también estarán cifrados con `AES-256`, cuya *volume key* vive cifrada en la cabecera USB cuando el equipo está apagado *(lo veremos más adelante)*.
+En este caso no se tiene esa preocupación al inicio porque el disco es nuevo: aunque traiga bloques malos marcados de fábrica, esos nunca se usaron ni tienen nada nuestro adentro. Pero **¿cuando las celdas comiencen a dañarse con el uso?** Simple, seguimos el mismo principio: ==*"...básicamente no podemos quemar nuestra basura, pero sí la podemos proteger, triturar, cifrar..."*==; los bloques que se encuentren en celdas jubiladas tampoco servirán para nada, porque también estarán cifrados con `AES-256`, cuya *volume key* vive cifrada en la cabecera `USB` cuando el equipo está apagado *(lo veremos más adelante)*.
 
 El **RNG incorporado del kernel de Linux**, ese es el único responsable de llenar nuestro disco de puro ruido. El **RNG** usa a `BLAKE2s`[^12] y a `ChaCha20` para así llenar el disco: `BLAKE2s` recoge una semilla de la entropía, de todo el caos eléctrico, se la pasa a `ChaCha20`, y `ChaCha20` ordena los datos en una matriz de **16 palabras de 32 bits**: 4 constantes, 8 de clave y 4 de contador/nonce. Gracias a ese contador, aunque parta de la misma recolección de entropía de `BLAKE2s`, no se repite ningún bloque, todos salen diferentes al anterior, y así produce ==datos pseudoaleatorios criptográficamente seguros==.[^13] Existen otras opciones como `/dev/zero`, pero como bien dice la misma página de Arch Wiki, hoy en día no existe ninguna ventaja sobre **RNG** y de hecho existe un riesgo de que se guarde la clave en algún lugar por accidente.
 
@@ -288,9 +289,10 @@ flowchart TD
 ```
 
 ---
-Bueno, ya sabemos cómo funciona el cifrado del disco, asignaremos `120 GiB` para Windows / `356 GiB` para Arch (`120 + 356 = 476 GiB`, dentro de los `~476,9 GiB` útiles del SSD), en Windows tendremos `TRIM` activado. Si Windows 11 y lo que reserva para el sistema ocupan aproximadamente `39` a `46 GiB`, entonces quedan libres `74` a `81 GiB` (`120 − 46 = 74`; `120 − 39 = 81`), lo que nos deja un colchón de `~74` a `81 GiB` para que el recolector de basura tenga de dónde sacar bloques limpios sin ahogarse.
 
-Ahora, `AES-256` por sí solo cifra bloques de `128 bits` (`16 bytes`) y tenemos que cifrar un disco de `356 GiB`: el `256` es el tamaño de la llave, no del bloque (el bloque mide `16 bytes` en todo `AES`, sea `128`, `192` o `256`). El problema de usar `AES` solo en modo `ECB` es que filtra patrones.
+Bueno, ya sabemos cómo funciona el cifrado del disco: asignaremos **`120 GiB` para Windows / `356 GiB` para Arch** (`120 + 356 = 476 GiB`, dentro de los `~476,9 GiB` útiles del SSD), y en Windows tendremos `TRIM` activado. Si Windows 11 y lo que reserva para el sistema ocupan aproximadamente `39` a `46 GiB`, entonces quedan libres `74` a `81 GiB` (`120 − 46 = 74`; `120 − 39 = 81`), lo que nos deja ==un colchón de `~74` a `81 GiB` para que el recolector de basura tenga de dónde sacar bloques limpios sin ahogarse==.
+
+Ahora, `AES-256` por sí solo cifra bloques de `128 bits` (`16 bytes`) y tenemos que cifrar un disco de `356 GiB`: ==el `256` es el tamaño de la llave, no del bloque== *(el bloque mide `16 bytes` en todo `AES`, sea `128`, `192` o `256`)*. El problema de usar `AES` solo en modo `ECB` es que **filtra patrones**.
 
 > [!QUOTE]
 > *"the disadvantage of this method is a lack of diffusion, wherein it fails to hide data patterns when it encrypts identical plaintext blocks into identical ciphertext blocks."*[^16]
@@ -311,9 +313,19 @@ El uso del `ECB` permite discernir fácilmente los patrones.
 
 ---
 
-La solución encontrada al problema es `XTS`, cabe recalcar que `XTS` no reemplaza a `AES-256` sino que trabajan juntos, con la llave de `512 bits` que nos da el kernel, se parte a la mitad y genera 2 llaves, la llave 1 se va a cifrar nuestros datos mientras que la llave 2 cifra el *tweak* (el número de sector / *data unit number*), y ese resultado se aplica con `XOR`; dentro del sector de `512 bytes`, el *tweak* se va multiplicando por `α` en `GF(2^128)` para cada bloque de `16 bytes`.[^17]
+La solución encontrada al problema es **`XTS`**. Cabe recalcar que `XTS` no reemplaza a `AES-256` sino que **trabajan juntos**: con la llave de `512 bits` que nos da el kernel, se parte a la mitad y genera **2 llaves**; la **llave 1** va a cifrar nuestros datos mientras que la **llave 2** cifra el ***tweak*** *(el número de sector / data unit number)*, y ese resultado se aplica con `XOR`; dentro del sector de `512 bytes`, el *tweak* se va multiplicando por `α` en `GF(2^128)` para cada bloque de `16 bytes`.[^17]
 
-Las consecuencias prácticas son dos: **sectores distintos cifran distinto** el mismo texto plano (así desaparece el patrón de la imagen de `ECB`), y **dentro del mismo sector, la misma posición es determinista**: `XTS` no guarda un `IV` a propósito, para poder leer un sector al azar sin metadatos. El cifrado no es un PRNG: la salida de `XTS` es **indistinguible del azar** sin la clave, y eso se consigue con el *tweak* único por sector.
+Las consecuencias prácticas son dos: ==**sectores distintos cifran distinto** el mismo texto plano== *(así desaparece el patrón de la imagen de `ECB`)*, y **dentro del mismo sector, la misma posición es determinista**: `XTS` no guarda un `IV` a propósito, para poder leer un sector al azar sin metadatos. El cifrado no es un PRNG: la salida de `XTS` es ==**indistinguible del azar** sin la clave==, y eso se consigue con el *tweak* único por sector.
+
+Una cosa muy importante es que el hecho de que el disco esté cifrado **no impide** que el atacante pueda modificar su contenido sin darnos cuenta. Si un atacante altera un bloque cifrado, ==`XTS` es maleable, así que lo descifra igual (corrupto)==. El `XTS` por sí solo no deja ninguna huella digital o sello de seguridad como `Poly1305`.
+
+> [!QUOTE]
+> *"Normal disk encryption modes are length-preserving (the plaintext sector is the same size as a ciphertext sector) and can provide only confidentiality protection, not cryptographically sound data integrity protection."*[^24]
+
+Existen formas de ponerle un sello de seguridad (`--integrity` / `AEAD` sobre `dm-integrity`) a la partición, pero son **experimentales**: se llaman **cifrado con autenticación** y requieren de un espacio adicional y de una segunda clave, además es más lento al escribir.[^24]
+
+> [!IMPORTANT] Decisión sobre integridad en `XTS`
+> Visto esto, ==la decisión final es aceptar el riesgo y confiar en los respaldos==, si llegase a pasar una alteración en los datos cifrados.
 
 ---
 
@@ -350,3 +362,4 @@ Las consecuencias prácticas son dos: **sectores distintos cifran distinto** el 
 [^21]: NIST — *FIPS 197: Advanced Encryption Standard (AES), Section 5.1 Cipher & 5.2 Key Expansion*: <https://csrc.nist.gov/pubs/fips/197/final>
 [^22]: Wikipedia — *AES instruction set (AES-NI)*: <https://en.wikipedia.org/wiki/AES_instruction_set>
 [^23]: NIST — *SP 800-88 Rev. 1: Guidelines for Media Sanitization (Clear vs. Purge on SSDs)*: <https://csrc.nist.gov/pubs/sp/800/88/r1/final>
+[^24]: cryptsetup(8) — *Authenticated disk encryption (EXPERIMENTAL)*: <https://man.archlinux.org/man/cryptsetup.8.en>
