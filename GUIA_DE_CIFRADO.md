@@ -372,6 +372,47 @@ Como ya vimos, existe el riesgo de que, aun sin contraseña, un atacante con acc
 
 Por eso en este diseño decidimos usar la opción `--header`, lo que permite que tanto la cabecera como la *volume key* *(cifrada dentro de ella)* no vivan en el PC: si alguien se llegara a robar el PC, no tendría forma de descifrar los datos con el equipo apagado y sin el `USB` *(y si se robaran tanto el PC como el `USB`, quedaría el ataque offline contra la contraseña protegida por `Argon2id`, no acceso directo)*. *(Ojo: esto es contra un ataque físico con el equipo apagado; ya vimos que existen otros riesgos, como volcar la *volume key* o que un atacante remoto la robe mientras la *volume key* se encuentra en la memoria `RAM`.)* Así también evitamos que un atacante pueda modificar nuestro `JSON`, porque ni siquiera vive en el PC.[^25][^28]
 
+- **Zona 3 (`Keyslots Area` — Área de ranuras de claves):** Este apartado trata de dónde vive la verdadera llave de nuestro cifrado, la de `512 bits`: vive cifrada dentro de la cabecera, en el área de *keyslots* *(en este diseño, en el `USB`)*. Primero `Argon2id` deriva una clave de nuestra contraseña humana para que así cada intento cueste `RAM` y tiempo de `CPU`, por lo que si un atacante quiere probar millones de contraseñas le consume mucha `RAM` y `CPU`, lo que hace que un ataque de diccionario sea muy costoso y lento; esa clave derivada es la que descifra el área del *keyslot*.[^25][^31] Ojo con los topes reales de `cryptsetup`: aunque el portátil tenga `16 GB` de `RAM`, para `Argon2id` exige mínimo `4` iteraciones, hilos (`cpus`) de `1` a `4` y memoria entre `32 KiB` y `4 GiB`, pero su cálculo automático (*benchmark*) siempre se queda entre `64 MiB` y `1 GiB`; si en el diseño queremos subir de `1 GiB` *(hasta el tope de `4 GiB`)* toca fijarlo con `--pbkdf-memory`.[^34]
+
+  Aquí toca aclarar qué pasa por debajo cuando cambiamos la contraseña humana (`luksChangeKey`): **no re-cifra los `356 GiB` de datos ni cambia la *volume key***, sino que usa la contraseña vieja para recuperar esa misma *volume key*, la vuelve a cifrar con la clave derivada nueva y borra la ranura anterior *(por eso, si lo que se filtrara fuera la *volume key*, cambiar la contraseña no serviría de nada y tocaría re-cifrar el volumen)*.[^28][^30] Como en este diseño usamos `--header`, ese cambio se aplica sobre la cabecera en el `USB`, sin tocar el `SSD`, y nos obliga a **actualizar o volver a clonar el `USB` de respaldo** *(y borrar cualquier copia vieja)*: como la *volume key* del disco sigue siendo la misma, un `USB` o respaldo viejo sin actualizar seguiría abriendo el sistema con la contraseña antigua.[^30][^35] Otra cosa a tener en cuenta es que cada vez que cambiamos la clave humana y especificamos la ranura con `--key-slot`, sobreescribimos esa ranura, lo que nos conlleva a aceptar un riesgo.
+
+> [!NOTE]
+> *"If a keyslot is overwritten, a media failure during this operation can cause the overwrite to fail after the old passphrase has been wiped, making the LUKS container inaccessible. LUKS2 mitigates that by never overwriting the existing keyslot area as long as there’s a free space in the keyslots area at least for one more LUKS2 keyslot."*[^30]
+
+Por lo que se recomienda, desde mi punto de vista, es mejor optar por no estar constantemente cambiando la clave para evitar riesgos y, en dado caso de ser necesario, entonces no especificar en cuál ranura, para que así se escriba en una ranura limpia y no borre ni sobrescriba la antigua. *(Ojo: esto solo funciona si tenemos ranuras libres; si no, la sobrescribirá de una vez.)*
+
+En `LUKS1` los *key slots* tienen un tamaño de `48 bytes` y consisten de:[^32]
+
+| Offset | Size | Value | Description                                                                |
+| ------ | ---- | ----- | -------------------------------------------------------------------------- |
+| 0      | 4    |       | State (of key slot): 0x0000dead ⇒ inactive (dead); 0x00ac71f3 ⇒ active     |
+| 4      | 4    |       | Key material number of iterations                                          |
+| 8      | 32   |       | Key material salt                                                          |
+| 40     | 4    |       | Key material start sector                                                  |
+| 44     | 4    |       | Key material number of (anti-forensic) stripes                             |
+
+En `LUKS2` el *keyslot* no es ese *struct* de `48 bytes`: sus datos están en el objeto `JSON` del *keyslot* (`type`, `key_size`, `af`, `area`, `kdf`), y el área binaria guarda el material de clave cifrado.[^25] Además, a diferencia de la cabecera binaria y el `JSON` (que guardan copia primaria y secundaria), en `LUKS2` el espacio binario de `Keyslots Area` **se asigna bajo demanda** *(según se van creando ranuras, sin posiciones fijas como en `LUKS1`)* y **no tiene redundancia** *(no se duplica por seguridad, para no dejar copias extra del material de clave)*.[^25]
+
+En el ejemplo del `JSON` de la spec (`§3.1`), el *keyslot* `0` tiene `area.offset = "32768"` y `area.size = "131072"` en bytes; no son valores universales: el *keyslot* `1` tiene `offset = "163840"`, y el tamaño total del área de *keyslots* está en `config.keyslots_size` (`4161536` bytes en ese ejemplo).[^25]
+
+Bueno, ahora veamos qué es el `AF-Splitter` (`LUKS1` `§2.4`, mantenido en `LUKS2` `§3.2.1` y `§3.2.4`):[^32][^33] esta es la función anti-forense que `LUKS` usa; sirve para inflar la *volume key* antes de guardarla en el *keyslot*. Se puede usar una implementación `SHA-1`, pero se puede modificar *(actualmente para `LUKS2` recomiendo usar `SHA-256`)*.[^32][^33] Este es un ejemplo gráfico de la función que aplica:
+
+> `d0 = 0`
+> `dk = H(dk−1 ⊕ sk)`
+> `sn = dn−1 ⊕ D`
+> *To reverse the process, `AFmerge` computes `dn−1` and recovers `D` from:*
+> `D = dn−1 ⊕ sn`[^32]
+
+Ahora, ¿por qué es importante? ¿Solo infla la contraseña? La función parte nuestra *volume key* en `4000` franjas; si se modifica una, es imposible recuperar la *volume key* y, a su vez, imposible acceder a la ranura.[^32][^33] Otra cosa: el problema original es que una clave de `16 bytes` o `32` podía ser reasignada completa por el firmware del disco a un sector reservado; al inflarla a `4000x`, la probabilidad de que todo el conjunto se remapee o sobreviva intacto a un borrado parcial baja mucho.[^32]
+
+> [!WARNING]
+> *"The LUKS1 AF splitter is no longer much effective on modern storage devices. The functionality is here mainly for compatibility reasons. In future, it will be probably replaced."*[^33]
+
+---
+
+> [!TIP] Cierre de `LUKS2` en este diseño (por qué dos `USB` y respaldos separados)
+> Con las tres zonas juntas cierra la lógica del proyecto con el equipo apagado: para llegar a la *volume key* hacen falta **posesión** *(el `USB` con la cabecera y el *keyslot*)* + **conocimiento** *(la contraseña humana)*; sin el `USB`, en el `SSD` solo queda ruido sin metadatos `LUKS`, y si llegaran a robarse el PC junto con el `USB` no obtienen acceso directo, sino un ataque *offline* frenado por `Argon2id` *(como ya fijamos en el modelo de amenaza y en la Zona 2)*.[^25][^36] A cambio asumimos un costo claro en **disponibilidad**: como el área binaria de *keyslots* no tiene redundancia y vive fuera del PC, si ese único `USB` falla o se pierde nos quedamos fuera de la partición.[^25][^36] Por eso el diseño exige **dos `USB` verificados** *(manteniéndolos sincronizados si algún día se cambia la clave)* y separar dos respaldos que cumplen funciones distintas: **`restic`/`rclone` respaldan los archivos**, mientras que **el clon del `USB` *(o un `luksHeaderBackup` fuera del equipo)* respalda la cabecera que abre el volumen** —ninguno reemplaza al otro.[^35][^36]
+
 ---
 
 ![Esquema de cifrado: el archivo en disco está cifrado y los datos se descifran hacia la memoria RAM](imagenes/cifrado-ram.png)
@@ -408,8 +449,15 @@ Por eso en este diseño decidimos usar la opción `--header`, lo que permite que
 [^22]: Wikipedia — *AES instruction set (AES-NI)*: <https://en.wikipedia.org/wiki/AES_instruction_set>
 [^23]: NIST — *SP 800-88 Rev. 1: Guidelines for Media Sanitization (Clear vs. Purge on SSDs)*: <https://csrc.nist.gov/pubs/sp/800/88/r1/final>
 [^24]: cryptsetup(8) — *Authenticated disk encryption (EXPERIMENTAL)*: <https://man.archlinux.org/man/cryptsetup.8.en>
-[^25]: Milan Brož — *LUKS2 On-Disk Format Specification, §1.2 Security Goals, §2 LUKS2 On-Disk Format & §3 LUKS2 JSON Metadata Format*: <https://gitlab.com/cryptsetup/cryptsetup/-/raw/main/docs/on-disk-format-luks2.pdf>
+[^25]: Milan Brož — *LUKS2 On-Disk Format Specification, §1.1 Design Goals, §1.2 Security Goals, §2 LUKS2 On-Disk Format, §3 LUKS2 JSON Metadata Format & §4.2 Keyslot Initialization*: <https://gitlab.com/cryptsetup/cryptsetup/-/raw/main/docs/on-disk-format-luks2.pdf>
 [^26]: Joachim Metz (libyal) — *Linux Unified Key Setup (LUKS) Disk Encryption format: Volume header - format version 2*: <https://github.com/libyal/libluksde/blob/main/documentation/Linux%20Unified%20Key%20Setup%20%28LUKS%29%20Disk%20Encryption%20format.asciidoc#volume_header_v2>
 [^27]: Trail of Bits (2025) — *Vulnerabilities in LUKS2 disk encryption for confidential VMs (`The LUKS2 on-disk format` & `LUKS, ma—No keys`)*: <https://blog.trailofbits.com/2025/10/30/vulnerabilities-in-luks2-disk-encryption-for-confidential-vms/#the-luks2-on-disk-format>
 [^28]: cryptsetup-luksDump(8) — *Dump LUKS header information (`--dump-json-metadata` & `--dump-volume-key`)*: <https://man.archlinux.org/man/cryptsetup-luksDump.8.en>
 [^29]: Joachim Metz (libyal) — *Linux Unified Key Setup (LUKS) Disk Encryption format: JSON area*: <https://github.com/libyal/libluksde/blob/main/documentation/Linux%20Unified%20Key%20Setup%20%28LUKS%29%20Disk%20Encryption%20format.asciidoc#json-area>
+[^30]: cryptsetup-luksChangeKey(8) — *Change an existing passphrase*: <https://man.archlinux.org/man/cryptsetup-luksChangeKey.8.en>
+[^31]: RFC 9106 — *Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications*: <https://www.rfc-editor.org/rfc/rfc9106.html>
+[^32]: Clemens Fruhwirth & Milan Brož — *LUKS1 On-Disk Format Specification, §1 Overview, §2.4 AF-Splitter & §3.1 The partition header (key slot layout)*: <https://gitlab.com/cryptsetup/cryptsetup/-/raw/main/docs/on-disk-format.pdf>
+[^33]: Milan Brož — *LUKS2 On-Disk Format Specification, §3.2.1 Keyslot Type luks2 & §3.2.4 Anti-Forensic Object*: <https://gitlab.com/cryptsetup/cryptsetup/-/raw/main/docs/on-disk-format-luks2.pdf>
+[^34]: cryptsetup-luksFormat(8) — *Format a LUKS partition (`--pbkdf`, `--pbkdf-memory` & `MINIMAL AND MAXIMAL PBKDF COSTS`)*: <https://man.archlinux.org/man/cryptsetup-luksFormat.8.en>
+[^35]: cryptsetup-luksHeaderBackup(8) — *Store a binary backup of the LUKS header and keyslot area*: <https://man.archlinux.org/man/cryptsetup-luksHeaderBackup.8.en>
+[^36]: ArchWiki — *dm-crypt/Specialties: Encrypted system using a detached LUKS header*: <https://wiki.archlinux.org/title/Dm-crypt/Specialties#Encrypted_system_using_a_detached_LUKS_header>
