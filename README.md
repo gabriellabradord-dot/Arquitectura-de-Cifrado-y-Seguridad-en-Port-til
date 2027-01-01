@@ -14,7 +14,7 @@ Aquí vemos a continuación una tabla de contenidos de este proyecto (lo que ya 
 | 4. Remanencia y ruido (`CSPRNG`) | Bloques jubilados, límites de sobreescritura (`NIST SP 800-88`) y llenado con `BLAKE2s` + `ChaCha20` | Completado |
 | 5. Cifrado `AES-256` | Jerarquía de claves, `key schedule`, transformaciones de las 14 rondas y aceleración `AES-NI` | Completado |
 | 6. Modos `ECB` vs. `XTS` | Fuga de patrones en `ECB`, *sector tweak* en `XTS`, maleabilidad y decisión sobre integridad | Completado |
-| 7. Cabecera `LUKS2` y `--header` | Zona 1 (cabecera binaria), Zona 2 (metadatos `JSON`) y cabecera separada en `USB` *(falta Zona 3: `Keyslots` y `Argon2id`)* | En progreso |
+| 7. Cabecera `LUKS2` y `--header` | Zona 1 (cabecera binaria), Zona 2 (metadatos `JSON`), Zona 3 (`Keyslots Area`, `Argon2id` y `AF-Splitter`) y cabecera separada en `USB` | Completado |
 | 8. Tabla `GPT` y Dual-Boot | Estructura `LBA` de `GPT`, `Type GUIDs`, banderas de atributos y convivencia con Windows 11 | Pendiente |
 | 9. Memoria `RAM`, `Swap` y energía | Remanencia en `DRAM` (*Cold Boot*), riesgos de suspensión, `swap` e `IOMMU` | Pendiente |
 | 10. Cadena de arranque (`UEFI`) | `Secure Boot`, firmado con `sbctl`, imagen `UKI` en el `USB`, `TPM 2.0` y procesador de seguridad | Pendiente |
