@@ -23,3 +23,7 @@ Aquí vemos a continuación una tabla de contenidos de este proyecto (lo que ya 
 | Versión `PDF` | Exportación maquetada de la documentación completa | Pendiente |
 | Blog técnico | Publicación web de la documentación y demás proyectos | Pendiente |
 | Script y manual de usuario | Automatización asistida de instalación/auditoría junto con su manual de uso | Pendiente |
+
+## Licencia
+
+Este proyecto está bajo la licencia [MIT](LICENSE).
